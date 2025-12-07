@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Physics Sandbox Ultimate V2</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap');
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #151515;
+            font-family: 'Roboto', sans-serif;
+            color: white;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+
+        /* --- Canvas --- */
+        #gameCanvas {
+            display: block;
+            background: #1a1a1a;
+            cursor: crosshair;
+        }
+
+        /* --- FPS Counter --- */
+        #fpsCounter {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 5px 10px;
+            border-radius: 5px;
+            font-family: monospace;
+            font-weight: bold;
+            font-size: 14px;
+            color: #00ff88;
+            pointer-events: none;
+            z-index: 101;
+            border: 1px solid #333;
+        }
+
+        /* --- Notifications (Toast) --- */
+        .toast {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-100px);
+            background: rgba(0, 255, 136, 0.9);
+            color: #000;
+            padding: 10px 20px;
+            border-radius: 30px;
+            font-weight: bold;
+            font-size: 13px;
+            opacity: 0;
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            pointer-events: none;
+            z-index: 200;
+            box-shadow: 0 0 15px rgba(0, 255, 136, 0.3);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            white-space: nowrap;
+        }
+
+        .toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        /* --- UI Layers --- */
+        .ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            z-index: 10;
+        }
+
+        .hud-top {
+            padding: 50px 10px 10px 10px;
+            display: flex;
+            gap: 6px;
+            pointer-events: auto;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        .hud-bottom {
+            padding: 10px;
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            pointer-events: auto;
+            background: linear-gradient(to top, rgba(0,0,0,0.9), transparent);
+            padding-bottom: 25px;
+            overflow-x: auto; /* Scrollable if too many items */
+        }
+
+        /* --- Buttons --- */
+        button {
+            background: rgba(40, 40, 40, 0.85);
+            border: 1px solid #555;
+            color: #ddd;
+            padding: 8px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.1s;
+            text-transform: uppercase;
+            font-size: 10px;
+            backdrop-filter: blur(4px);
+            min-width: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        button.active-state {
+            background: #00ff88;
+            color: #000;
+            border-color: #00ff88;
+        }
+        
+        button.danger-state {
+            background: #ff4444;
+            color: #fff;
+            border-color: #ff0000;
+        }
+
+        button:active { transform: scale(0.95); }
+
+        /* --- Item Selector --- */
+        .item-btn {
+            width: 48px;
+            height: 48px;
+            min-width: 48px;
+            border-radius: 12px;
+            border: 2px solid rgba(255,255,255,0.1);
+            background-color: rgba(0,0,0,0.6);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        .item-btn.active {
+            border-color: #00ff88;
+            background-color: rgba(0, 255, 136, 0.15);
+            transform: translateY(-5px);
+            box-shadow: 0 5px 15px rgba(0,255,136,0.2);
+        }
+        
+        .item-btn.delete-tool.active {
+            border-color: #ff4444;
+            background-color: rgba(255, 68, 68, 0.2);
+            box-shadow: 0 5px 15px rgba(255, 68, 68, 0.3);
+        }
+
+        /* --- Fullscreen Menus --- */
+        .fullscreen-menu {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(10, 10, 10, 0.95);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            pointer-events: auto;
+            transition: opacity 0.3s;
+        }
+
+        .hidden { display: none !important; }
+
+        h1 {
+            font-size: 42px;
+            margin-bottom: 30px;
+            color: #00ff88;
+            text-shadow: 0 0 15px rgba(0, 255, 136, 0.5);
+            letter-spacing: 2px;
+            text-align: center;
+        }
+
+        .menu-btn {
+            font-size: 16px;
+            padding: 15px 40px;
+            margin: 10px;
+            width: 250px;
+            border: 1px solid #00ff88;
+            background: rgba(0, 255, 136, 0.05);
+            color: #00ff88;
+            border-radius: 5px;
+        }
+
+        .menu-btn:hover {
+            background: #00ff88;
+            color: black;
+            box-shadow: 0 0 25px rgba(0,255,136,0.4);
+        }
+
+        /* --- Settings Panel --- */
+        .panel {
+            background: #222;
+            padding: 25px;
+            border-radius: 20px;
+            border: 1px solid #444;
+            text-align: center;
+            width: 300px;
+            position: relative;
+            box-shadow: 0 0 50px rgba(0,0,0,0.5);
+        }
+        
+        .panel h2 { color: white; border-bottom: 1px solid #444; padding-bottom: 15px; margin-top: 0;}
+
+        .gfx-btn {
+            display: block; width: 100%; margin: 10px 0; padding: 12px;
+            font-size: 14px; text-align: left; background: #333; border: 1px solid #444;
+        }
+        .gfx-btn span { float: right; opacity: 0.6; font-size: 11px; margin-top: 2px; }
+        .gfx-btn.selected { background: #00ff88; color: black; border-color: #00ff88; font-weight: bold; }
+
+        .close-btn {
+            position: absolute; top: 15px; right: 15px; background: #ff4444; border: none;
+            width: 28px; height: 28px; border-radius: 50%; color: white;
+            font-weight: bold; display: flex; align-items: center; justify-content: center;
+        }
+
+    </style>
+</head>
+<body>
+
+    <div id="fpsCounter">FPS: 60</div>
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="toast" class="toast">
+        <span class="toast-icon">ℹ️</span>
+        <span id="toast-text">Сообщение</span>
+    </div>
+
+    <div id="gameUI" class="ui-layer hidden">
+        <div class="hud-top">
+            <button onclick="togglePause()" id="btnPause">⏸ Пауза</button>
+            <button onclick="toggleGravity()" id="btnGravity" class="active-state">G: ВКЛ</button>
+            <div style="width: 10px;"></div>
+            <button onclick="saveWorld()">Save</button>
+            <button onclick="exportWorld()">Json</button>
+            <button onclick="document.getElementById('fileInput').click()">Load</button>
+            <button onclick="clearWorld()" style="border-color: #e55; color: #fbb;">Clear</button>
+            <div style="flex-grow:1"></div>
+            <button onclick="toggleMenu()" style="border-color: #00ff88; color: #00ff88;">МЕНЮ</button>
+            <input type="file" id="fileInput" style="display:none" onchange="importWorld(this)">
+        </div>
+        
+        <div class="hud-bottom">
+            <div class="item-btn active" onclick="selectItem('wood_box')" id="btn_wood_box"></div>
+            <div class="item-btn" onclick="selectItem('metal_box')" id="btn_metal_box"></div>
+            <div class="item-btn" onclick="selectItem('ball')" id="btn_ball"></div>
+            <div class="item-btn" onclick="selectItem('antigrav')" id="btn_antigrav"></div>
+            <div class="item-btn" onclick="selectItem('tnt')" id="btn_tnt"></div>
+            <div class="item-btn" onclick="selectItem('platform')" id="btn_platform"></div>
+            <div class="item-btn delete-tool" onclick="selectItem('delete')" id="btn_delete">
+                <span style="font-size: 24px;">❌</span>
+            </div>
+        </div>
+    </div>
+
+    <div id="mainMenu" class="fullscreen-menu">
+        <h1>PHYSICS<br>SANDBOX V2</h1>
+        <button class="menu-btn" onclick="startGame()">ИГРАТЬ</button>
+        <button class="menu-btn" onclick="openGraphics()">ГРАФИКА / FPS</button>
+        <button class="menu-btn" onclick="openAbout()">ПРО ИГРУ</button>
+    </div>
+
+    <div id="graphicsMenu" class="fullscreen-menu hidden">
+        <div class="panel">
+            <button class="close-btn" onclick="closeGraphics()">✕</button>
+            <h2>НАСТРОЙКИ</h2>
+            <button class="gfx-btn" id="gfx30" onclick="setGraphics(30, 'high')">30 FPS <span>Кино + Эффекты</span></button>
+            <button class="gfx-btn selected" id="gfx60" onclick="setGraphics(60, 'medium')">60 FPS <span>Баланс</span></button>
+            <button class="gfx-btn" id="gfx90" onclick="setGraphics(90, 'low')">90 FPS <span>Спорт</span></button>
+        </div>
+    </div>
+
+    <div id="aboutMenu" class="fullscreen-menu hidden">
+        <div class="panel">
+            <button class="close-btn" onclick="closeAbout()">✕</button>
+            <h2>ПРО ИГРУ</h2>
+            <p>Физическая песочница.</p>
+            <hr style="border-color: #444; opacity: 0.5;">
+            <p style="color: #aaa;">Автор: <b style="color:#fff">Tayshix</b></p>
+            <p style="font-size: 12px; color: #666;">Версия 2.1 (FPS & Tools)</p>
+        </div>
+    </div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d', { alpha: false });
+    
+    let width, height;
+    let objects = [];
+    let particles = [];
+    
+    // States
+    let isMouseDown = false;
+    let mouseX = 0, mouseY = 0;
+    let selectedItem = 'wood_box';
+    let draggedObject = null;
+    let isPaused = false;
+    let gravityOn = true;
+    
+    // FPS System
+    let targetFPS = 60;
+    let graphicsLevel = 'medium'; 
+    let lastTime = 0;
+    let frameCount = 0;
+    let lastFpsTime = 0;
+    const fpsDiv = document.getElementById('fpsCounter');
+    
+    // Physics
+    const GRAVITY_CONST = 0.5;
+    const FRICTION = 0.96;
+
+    const ITEM_TYPES = {
+        wood_box: { name: "Дерево", type: 'box', w: 50, h: 50, color: '#8B4513', mass: 1, static: false, bounce: 0.2 },
+        metal_box: { name: "Металл", type: 'box', w: 40, h: 40, color: '#708090', mass: 4, static: false, bounce: 0.05 },
+        ball:      { name: "Мяч", type: 'circle', r: 25, color: '#FF4500', mass: 0.8, static: false, bounce: 0.7 },
+        antigrav:  { name: "Анти-грав", type: 'circle', r: 20, color: '#00BFFF', mass: 0.5, static: false, bounce: 0.9, special: 'float' },
+        tnt:       { name: "TNT", type: 'box', w: 40, h: 40, color: '#cc2222', mass: 1, static: false, bounce: 0.2, special: 'explode' },
+        platform:  { name: "Стена", type: 'box', w: 200, h: 20, color: '#222222', mass: 0, static: true, bounce: 0.2 },
+        delete:    { name: "Удаление", type: 'tool' }
+    };
+
+    // --- Helper: Draw UI Icons ---
+    function drawIcon(id, type) {
+        if(type === 'delete') return; // Handled by HTML emoji
+        const div = document.getElementById('btn_' + id);
+        const c = document.createElement('canvas');
+        c.width = 40; c.height = 40;
+        const cx = c.getContext('2d');
+        const props = ITEM_TYPES[type];
+        
+        cx.translate(20, 20);
+        if (props.type === 'box') {
+            cx.fillStyle = props.color;
+            cx.fillRect(-14, -14, 28, 28);
+            if(props.special === 'explode') { cx.fillStyle='white'; cx.font='8px Arial'; cx.textAlign='center'; cx.fillText('TNT',0,3); }
+        } else {
+            cx.fillStyle = props.color;
+            cx.beginPath(); cx.arc(0, 0, 14, 0, Math.PI*2); cx.fill();
+            if(props.special === 'float') { cx.fillStyle='rgba(255,255,255,0.5)'; cx.beginPath(); cx.arc(-4, -4, 4, 0, Math.PI*2); cx.fill(); }
+        }
+        div.appendChild(c);
+    }
+    for (let key in ITEM_TYPES) drawIcon(key, key);
+
+    // --- Toast ---
+    let toastTimeout;
+    function showToast(text) {
+        const toast = document.getElementById('toast');
+        document.getElementById('toast-text').innerText = text;
+        toast.classList.add('show');
+        if(toastTimeout) clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => toast.classList.remove('show'), 1500);
+    }
+
+    // --- Physics Class ---
+    class PhysicsObject {
+        constructor(x, y, typeKey) {
+            const props = ITEM_TYPES[typeKey];
+            this.x = x; this.y = y;
+            this.vx = 0; this.vy = 0;
+            this.typeKey = typeKey;
+            this.shape = props.type;
+            this.width = props.w || 0;
+            this.height = props.h || 0;
+            this.radius = props.r || 0;
+            this.color = props.color;
+            this.mass = props.mass;
+            this.static = props.static;
+            this.restitution = props.bounce;
+            this.special = props.special || null;
+        }
+
+        update() {
+            if (this.static) return;
+            
+            if (this === draggedObject) {
+                this.vx = (mouseX - this.x) * 0.3;
+                this.vy = (mouseY - this.y) * 0.3;
+                this.x += this.vx;
+                this.y += this.vy;
+                return;
+            }
+
+            // Gravity Logic
+            if (gravityOn) {
+                if (this.special === 'float') {
+                    this.vy -= GRAVITY_CONST * 0.5; // Float up
+                } else {
+                    this.vy += GRAVITY_CONST;
+                }
+            }
+
+            this.vx *= FRICTION;
+            this.vy *= FRICTION;
+
+            this.x += this.vx;
+            this.y += this.vy;
+
+            // Bounds
+            if (this.y + this.height/2 + this.radius > height) {
+                this.y = height - (this.height/2 + this.radius);
+                this.vy *= -this.restitution;
+                if(Math.abs(this.vy) < GRAVITY_CONST) this.vy = 0; 
+            } else if (this.y - this.height/2 - this.radius < 0 && this.special === 'float') {
+                this.y = this.height/2 + this.radius;
+                this.vy *= -this.restitution;
+            }
+
+            if (this.x - this.width/2 - this.radius < 0) {
+                this.x = this.width/2 + this.radius;
+                this.vx *= -this.restitution;
+            }
+            if (this.x + this.width/2 + this.radius > width) {
+                this.x = width - (this.width/2 + this.radius);
+                this.vx *= -this.restitution;
+            }
+        }
+
+        draw(ctx) {
+            ctx.save();
+            ctx.translate(this.x, this.y);
+
+            if (graphicsLevel === 'high') {
+                ctx.shadowColor = this.color; ctx.shadowBlur = 15;
+            } else {
+                ctx.shadowBlur = 0;
+            }
+
+            if (this.shape === 'box') {
+                ctx.fillStyle = this.color;
+                if (graphicsLevel === 'low') ctx.fillRect(-this.width/2, -this.height/2, this.width, this.height);
+                else {
+                    ctx.beginPath(); ctx.roundRect(-this.width/2, -this.height/2, this.width, this.height, 4);
+                    ctx.fill(); ctx.strokeStyle='rgba(0,0,0,0.3)'; ctx.lineWidth=2; ctx.stroke();
+                }
+                if (this.special === 'explode') {
+                    ctx.fillStyle='#fff'; ctx.font='bold 10px Arial'; ctx.textAlign='center'; ctx.textBaseline='middle';
+                    ctx.shadowBlur=0; ctx.fillText('TNT',0,0);
+                }
+            } else if (this.shape === 'circle') {
+                ctx.beginPath(); ctx.arc(0, 0, this.radius, 0, Math.PI*2);
+                if (graphicsLevel === 'high') {
+                    const grad = ctx.createRadialGradient(-5,-5,2,0,0,this.radius);
+                    grad.addColorStop(0,'#fff'); grad.addColorStop(0.3, this.color); grad.addColorStop(1,'#000');
+                    ctx.fillStyle = grad;
+                } else {
+                    ctx.fillStyle = this.color;
+                }
+                ctx.fill();
+                if(graphicsLevel!=='low') { ctx.strokeStyle='rgba(0,0,0,0.3)'; ctx.stroke(); }
+            }
+            ctx.restore();
+        }
+    }
+
+    // --- Particles ---
+    class Particle {
+        constructor(x, y, color) {
+            this.x = x; this.y = y;
+            const a = Math.random()*6.28; const s = Math.random()*5+2;
+            this.vx = Math.cos(a)*s; this.vy = Math.sin(a)*s;
+            this.life = 1.0; this.color = color;
+        }
+        update() { this.x+=this.vx; this.y+=this.vy; this.life-=0.03; }
+        draw(ctx) { ctx.globalAlpha=this.life; ctx.fillStyle=this.color; ctx.fillRect(this.x,this.y,4,4); ctx.globalAlpha=1; }
+    }
+
+    // --- Collision (Same as before) ---
+    function checkCollisions() {
+        for (let i = 0; i < objects.length; i++) {
+            for (let j = i + 1; j < objects.length; j++) {
+                let a = objects[i], b = objects[j];
+                if (a.static && b.static) continue;
+                let dx = b.x - a.x, dy = b.y - a.y;
+                let dist = Math.sqrt(dx*dx + dy*dy) || 0.1;
+                let isCol = false, minDist = 0, nx=0, ny=0;
+
+                if (a.shape === 'circle' && b.shape === 'circle') {
+                    minDist = a.radius + b.radius;
+                    if (dist < minDist) { isCol = true; nx = dx/dist; ny = dy/dist; }
+                } else if (a.shape === 'box' && b.shape === 'box') {
+                    if (Math.abs(dx) < (a.width+b.width)/2 && Math.abs(dy) < (a.height+b.height)/2) {
+                        isCol = true;
+                        let ox = (a.width+b.width)/2 - Math.abs(dx), oy = (a.height+b.height)/2 - Math.abs(dy);
+                        if(ox<oy) { nx=dx>0?1:-1; ny=0; minDist=Math.abs(dx)+ox; }
+                        else { nx=0; ny=dy>0?1:-1; minDist=Math.abs(dy)+oy; }
+                        dist = minDist - (ox<oy?ox:oy);
+                    }
+                } else {
+                    let c = a.shape==='circle'?a:b, r = a.shape==='box'?a:b;
+                    let cx = Math.max(r.x-r.width/2, Math.min(c.x, r.x+r.width/2));
+                    let cy = Math.max(r.y-r.height/2, Math.min(c.y, r.y+r.height/2));
+                    let cdx = c.x-cx, cdy = c.y-cy;
+                    let cdistSqr = cdx*cdx + cdy*cdy;
+                    if (cdistSqr < c.radius*c.radius) {
+                        isCol = true;
+                        let cdist = Math.sqrt(cdistSqr)||0.01;
+                        nx=cdx/cdist; ny=cdy/cdist;
+                        if(r===a){ nx=-nx; ny=-ny; }
+                        minDist = c.radius; dist = cdist;
+                    }
+                }
+
+                if (isCol) {
+                    let pen = minDist - dist; if(pen<0) pen=0.1;
+                    let tm = (a.static?0:1/a.mass) + (b.static?0:1/b.mass);
+                    if(tm===0) continue;
+                    let m = pen/tm;
+                    if(!a.static){ a.x-=nx*m/a.mass; a.y-=ny*m/a.mass; }
+                    if(!b.static){ b.x+=nx*m/b.mass; b.y+=ny*m/b.mass; }
+                    
+                    let dvx = b.vx-a.vx, dvy = b.vy-a.vy;
+                    let vn = dvx*nx + dvy*ny;
+                    if(vn>0) continue;
+                    let rest = Math.min(a.restitution, b.restitution);
+                    let j = -(1+rest)*vn / tm;
+                    if(!a.static){ a.vx-=j*nx/a.mass; a.vy-=j*ny/a.mass; }
+                    if(!b.static){ b.vx+=j*nx/b.mass; b.vy+=j*ny/b.mass; }
+                }
+            }
+        }
+    }
+
+    // --- Actions ---
+    function spawnObject(x, y) {
+        if (selectedItem === 'delete') return;
+        objects.push(new PhysicsObject(x, y, selectedItem));
+        showToast("+ " + ITEM_TYPES[selectedItem].name);
+    }
+
+    function explode(obj) {
+        objects = objects.filter(o => o !== obj);
+        if (graphicsLevel === 'high') { for(let i=0;i<30;i++) particles.push(new Particle(obj.x, obj.y, 'orange')); }
+        objects.forEach(o => {
+            if (o.static) return;
+            let dx = o.x-obj.x, dy = o.y-obj.y;
+            let d = Math.hypot(dx,dy);
+            if(d<250) { let f=(250-d)*0.15; o.vx+=(dx/d)*f; o.vy+=(dy/d)*f; }
+        });
+        showToast("BOOM!");
+    }
+
+    // --- Input ---
+    canvas.addEventListener('mousedown', e => handleStart(e.clientX, e.clientY));
+    canvas.addEventListener('touchstart', e => handleStart(e.touches[0].clientX, e.touches[0].clientY), {passive:false});
+    window.addEventListener('mousemove', e => { const r=canvas.getBoundingClientRect(); mouseX=e.clientX-r.left; mouseY=e.clientY-r.top; });
+    window.addEventListener('touchmove', e => { const r=canvas.getBoundingClientRect(); mouseX=e.touches[0].clientX-r.left; mouseY=e.touches[0].clientY-r.top; }, {passive:false});
+    window.addEventListener('mouseup', () => { isMouseDown=false; draggedObject=null; });
+    window.addEventListener('touchend', () => { isMouseDown=false; draggedObject=null; });
+
+    function handleStart(cx, cy) {
+        const r = canvas.getBoundingClientRect();
+        mouseX = cx - r.left; mouseY = cy - r.top;
+        isMouseDown = true;
+
+        // Find Object
+        let clicked = null;
+        for (let i = objects.length - 1; i >= 0; i--) {
+            let o = objects[i];
+            if(Math.hypot(o.x-mouseX, o.y-mouseY) < (o.width||o.radius*2)) { clicked = o; break; }
+        }
+
+        if (clicked) {
+            if (selectedItem === 'delete') {
+                objects = objects.filter(o => o !== clicked);
+                showToast("Удалено");
+                // Visual pop
+                if(graphicsLevel === 'high') for(let i=0;i<5;i++) particles.push(new Particle(clicked.x, clicked.y, '#fff'));
+            } else if (clicked.special === 'explode') {
+                explode(clicked);
+            } else {
+                draggedObject = clicked; draggedObject.vx=0; draggedObject.vy=0;
+                showToast("Взято: " + ITEM_TYPES[clicked.typeKey].name);
+            }
+        } else {
+            spawnObject(mouseX, mouseY);
+        }
+    }
+
+    // --- Buttons Logic ---
+    function togglePause() {
+        isPaused = !isPaused;
+        const btn = document.getElementById('btnPause');
+        btn.innerText = isPaused ? "▶ Играть" : "⏸ Пауза";
+        btn.classList.toggle('active-state', isPaused);
+        showToast(isPaused ? "Пауза" : "Игра продолжена");
+    }
+
+    function toggleGravity() {
+        gravityOn = !gravityOn;
+        const btn = document.getElementById('btnGravity');
+        btn.innerText = gravityOn ? "G: ВКЛ" : "G: ВЫКЛ";
+        btn.classList.toggle('active-state', gravityOn);
+        showToast(gravityOn ? "Гравитация: Норма" : "Гравитация: 0");
+    }
+
+    // --- Loop ---
+    function resize() {
+        width=window.innerWidth; height=window.innerHeight; canvas.width=width; canvas.height=height;
+        objects.forEach(o=>{ if(o.x>width)o.x=width-50; if(o.y>height)o.y=height-50; });
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    function loop(timestamp) {
+        requestAnimationFrame(loop);
+        
+        // FPS Calc
+        frameCount++;
+        if (timestamp - lastFpsTime >= 1000) {
+            fpsDiv.innerText = "FPS: " + frameCount;
+            fpsDiv.style.color = frameCount < 30 ? 'red' : (frameCount < 55 ? 'yellow' : '#00ff88');
+            frameCount = 0;
+            lastFpsTime = timestamp;
+        }
+
+        const interval = 1000 / targetFPS;
+        const elapsed = timestamp - lastTime;
+        if (elapsed < interval) return;
+        lastTime = timestamp - (elapsed % interval);
+
+        // Update
+        if (!isPaused) {
+            checkCollisions();
+            objects.forEach(o => o.update());
+        } else if (draggedObject) {
+            // Allow dragging while paused
+            draggedObject.vx = (mouseX - draggedObject.x) * 0.3;
+            draggedObject.vy = (mouseY - draggedObject.y) * 0.3;
+            draggedObject.x += draggedObject.vx;
+            draggedObject.y += draggedObject.vy;
+        }
+
+        if (graphicsLevel === 'high') {
+            for(let i=particles.length-1;i>=0;i--) {
+                particles[i].update(); if(particles[i].life<=0) particles.splice(i,1);
+            }
+        }
+
+        // Draw
+        if (graphicsLevel === 'high') {
+            const g = ctx.createRadialGradient(width/2, height/2, 100, width/2, height/2, width);
+            g.addColorStop(0, '#2a2a2a'); g.addColorStop(1, '#000');
+            ctx.fillStyle = g;
+        } else { ctx.fillStyle = graphicsLevel==='low'?'#151515':'#222'; }
+        ctx.fillRect(0, 0, width, height);
+
+        objects.forEach(o => o.draw(ctx));
+        if (graphicsLevel === 'high') particles.forEach(p => p.draw(ctx));
+
+        if (draggedObject) {
+            ctx.beginPath(); ctx.moveTo(draggedObject.x, draggedObject.y); ctx.lineTo(mouseX, mouseY);
+            ctx.strokeStyle = '#fff'; ctx.setLineDash([5,5]); ctx.stroke(); ctx.setLineDash([]);
+        }
+    }
+    requestAnimationFrame(loop);
+
+    // --- Menu/IO ---
+    function selectItem(t) {
+        selectedItem = t;
+        document.querySelectorAll('.item-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById('btn_'+t).classList.add('active');
+        showToast(t === 'delete' ? "Режим УДАЛЕНИЯ" : "Выбрано: " + ITEM_TYPES[t].name);
+    }
+
+    function toggleMenu() { document.getElementById('gameUI').classList.add('hidden'); document.getElementById('mainMenu').classList.remove('hidden'); isPaused=true; }
+    function startGame() { document.getElementById('mainMenu').classList.add('hidden'); document.getElementById('gameUI').classList.remove('hidden'); isPaused=false; togglePause(); togglePause(); } // Reset pause visual
+    function openAbout() { document.getElementById('aboutMenu').classList.remove('hidden'); }
+    function closeAbout() { document.getElementById('aboutMenu').classList.add('hidden'); }
+    function openGraphics() { document.getElementById('graphicsMenu').classList.remove('hidden'); }
+    function closeGraphics() { document.getElementById('graphicsMenu').classList.add('hidden'); }
+    function setGraphics(fps, level) {
+        targetFPS = fps; graphicsLevel = level;
+        document.querySelectorAll('.gfx-btn').forEach(b => b.classList.remove('selected'));
+        document.getElementById('gfx'+fps).classList.add('selected');
+    }
+    function clearWorld() { objects=[]; particles=[]; showToast("Очищено"); }
+    function saveWorld() { localStorage.setItem('sb_save', JSON.stringify(objects.map(o=>({t:o.typeKey,x:o.x,y:o.y})))); showToast("Сохранено!"); }
+    function exportWorld() {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([JSON.stringify(objects.map(o=>({t:o.typeKey,x:o.x,y:o.y})))], {type:'application/json'}));
+        a.download = 'world.json'; a.click(); showToast("Экспорт...");
+    }
+    function importWorld(inp) {
+        const f = inp.files[0]; if(!f)return;
+        const r = new FileReader();
+        r.onload = e => { try { objects=[]; JSON.parse(e.target.result).forEach(i=>objects.push(new PhysicsObject(i.x,i.y,i.t))); showToast("Загружено!"); } catch(e){alert('Err');} };
+        r.readAsText(f);
+    }
+    if(localStorage.getItem('sb_save')) try { JSON.parse(localStorage.getItem('sb_save')).forEach(i=>objects.push(new PhysicsObject(i.x,i.y,i.t))); } catch(e){}
+</script>
+</body>
+</html>
